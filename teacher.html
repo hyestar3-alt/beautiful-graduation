@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리들의 아름다운 졸업식 · 선생님</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <div id="warn"></div>
+
+  <!-- ① 시작: 방 만들기 / 다시 열기 -->
+  <section id="view-start" class="narrow" style="margin:0 auto">
+    <header class="hero">
+      <div class="cap" aria-hidden="true">🎓</div>
+      <h1>선생님 화면</h1>
+      <p>방을 만들고, 진행 상황을 보고, 졸업식 날 함께 열어요</p>
+    </header>
+    <div class="tabs">
+      <button class="tab on" data-start="new">새 방 만들기</button>
+      <button class="tab" data-start="open">만든 방 다시 열기</button>
+    </div>
+
+    <div id="start-new" class="card stack">
+      <div>
+        <label class="field" for="n-title">방 이름</label>
+        <input id="n-title" type="text" maxlength="40" value="우리들의 아름다운 졸업식">
+      </div>
+      <div>
+        <label class="field" for="n-open">열리는 날짜와 시각 <span class="hint">(한국 시간)</span></label>
+        <input id="n-open" type="datetime-local" value="2027-02-05T09:00">
+      </div>
+      <div>
+        <label class="field" for="n-names">학생 명단 <span class="hint">(한 줄에 한 명: "번호 이름")</span></label>
+        <textarea id="n-names" rows="10" placeholder="1 김민지&#10;2 이준호&#10;3 박서연"></textarea>
+        <div class="counter" id="n-count">0명</div>
+      </div>
+      <button id="n-go" class="btn primary big">방 만들기</button>
+      <p class="muted small" style="margin:0">학생 이름 외에 다른 개인정보는 넣지 않아요. 졸업 후 설정 탭에서 방을 지우면 명단과 쪽지가 모두 사라져요.</p>
+    </div>
+
+    <div id="start-open" class="card stack hidden">
+      <div>
+        <label class="field" for="o-code">방 번호</label>
+        <input id="o-code" class="code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
+      </div>
+      <div>
+        <label class="field" for="o-tcode">선생님 코드 <span class="hint">(방을 만들 때 받은 6자리)</span></label>
+        <input id="o-tcode" class="code-input" type="text" maxlength="6" autocomplete="off" style="text-transform:uppercase" placeholder="ABC234">
+      </div>
+      <button id="o-go" class="btn navy big">열기</button>
+    </div>
+  </section>
+
+  <!-- ② 선생님 대시보드 -->
+  <section id="view-dash" class="hidden">
+    <div class="topbar">
+      <h1><span id="d-title">우리들의 아름다운 졸업식</span><small id="d-sub"></small></h1>
+      <span class="pill" id="d-dday">D-</span>
+      <button id="d-out" class="btn small">나가기</button>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-tab="progress">진행판</button>
+      <button class="tab" data-tab="qr">입장 QR</button>
+      <button class="tab" data-tab="keys">열쇠 쪽지</button>
+      <button class="tab" data-tab="review">쪽지 검토</button>
+      <button class="tab" data-tab="mynote">선생님 쪽지</button>
+      <button class="tab" data-tab="print">롤링페이퍼 인쇄</button>
+      <button class="tab" data-tab="settings">설정</button>
+    </div>
+
+    <!-- 진행판 -->
+    <div class="panel card" id="p-progress">
+      <div class="row" style="margin-bottom:12px">
+        <h2 class="grow" style="margin:0">진행판</h2>
+        <button class="btn small" id="pg-refresh">새로 고침</button>
+      </div>
+      <div class="row" id="pg-summary" style="margin-bottom:12px"></div>
+      <p class="muted small" style="margin-top:0">노란 칸은 받은 쪽지가 적은 학생이에요. 칸을 누르면 그 학생에게 온 쪽지를 볼 수 있어요.</p>
+      <div class="grid" id="pg-grid"></div>
+    </div>
+
+    <!-- 입장 QR -->
+    <div class="panel card center hidden" id="p-qr">
+      <h2>휴대폰 카메라로 QR을 찍어요</h2>
+      <div class="qr-big" id="qr-box"></div>
+      <p class="muted" style="margin-bottom:0">또는 방 번호</p>
+      <div class="big-code" id="qr-code"></div>
+      <p class="small"><a id="qr-url" target="_blank" rel="noopener"></a></p>
+      <p class="muted small">QR 찍기 → 내 번호 고르기 → 열쇠 코드 4자리</p>
+    </div>
+
+    <!-- 열쇠 쪽지 -->
+    <div class="panel card hidden" id="p-keys">
+      <div class="row no-print" style="margin-bottom:12px">
+        <h2 class="grow" style="margin:0">열쇠 쪽지</h2>
+        <button class="btn navy" onclick="window.print()">인쇄하기</button>
+      </div>
+      <p class="muted small no-print" style="margin-top:0">점선을 따라 잘라 한 명에게 한 장씩 나눠 주세요. 열쇠 코드는 졸업식 날 롤링페이퍼를 열 때도 필요해요.</p>
+      <div class="slips" id="slips"></div>
+    </div>
+
+    <!-- 쪽지 검토 -->
+    <div class="panel card hidden" id="p-review">
+      <div class="row" style="margin-bottom:12px">
+        <h2 class="grow" style="margin:0">쪽지 검토</h2>
+        <select id="rv-filter" style="width:auto"></select>
+      </div>
+      <p class="muted small" style="margin-top:0">숨긴 쪽지는 학생 롤링페이퍼에 나오지 않아요. 다시 보이게 할 수도 있어요.</p>
+      <div style="overflow-x:auto"><table class="list" id="rv-table"></table></div>
+    </div>
+
+    <!-- 선생님 쪽지 -->
+    <div class="panel card hidden stack" id="p-mynote">
+      <h2>선생님 쪽지</h2>
+      <p class="muted small" style="margin-top:-6px">학생 롤링페이퍼 맨 앞에 '선생님 쪽지'로 붙어요. 한 학생에게 한 장, 다시 저장하면 고쳐져요.</p>
+      <div>
+        <label class="field" for="t-to">받는 학생</label>
+        <select id="t-to"></select>
+      </div>
+      <textarea id="t-body" maxlength="200" placeholder="200자까지"></textarea>
+      <div class="counter" id="t-count">0 / 200자</div>
+      <div class="swatches" id="t-swatches"></div>
+      <div class="row"><button id="t-save" class="btn primary">저장하기</button><button id="t-next" class="btn">다음 학생</button></div>
+    </div>
+
+    <!-- 롤링페이퍼 인쇄 -->
+    <div class="panel card hidden" id="p-print">
+      <div class="row no-print" style="margin-bottom:12px">
+        <h2 class="grow" style="margin:0">학생별 롤링페이퍼</h2>
+        <button class="btn navy" onclick="window.print()">전체 인쇄 · PDF</button>
+      </div>
+      <p class="muted small no-print" style="margin-top:0">한 학생이 한 쪽씩 나와요. 숨긴 쪽지는 빠져요. 선생님은 열리기 전에도 미리 볼 수 있어요.</p>
+      <div id="pr-pages"></div>
+    </div>
+
+    <!-- 설정 -->
+    <div class="panel hidden" id="p-settings">
+      <div class="card stack">
+        <h2>열리는 시각</h2>
+        <p class="muted small" style="margin-top:-6px" id="s-now"></p>
+        <input id="s-open" type="datetime-local">
+        <div class="row">
+          <button id="s-save" class="btn primary">이 시각으로 바꾸기</button>
+          <button id="s-demo" class="btn">시연용: 2분 뒤 열리게</button>
+          <button id="s-grad" class="btn">졸업식(2027. 2. 5. 오전 9시)으로</button>
+        </div>
+      </div>
+      <div class="card stack">
+        <h2>학생 추가</h2>
+        <div class="row">
+          <input id="a-no" type="number" min="1" max="60" placeholder="번호" style="width:100px">
+          <input id="a-name" type="text" maxlength="20" placeholder="이름" class="grow" style="width:auto">
+          <button id="a-go" class="btn navy">추가</button>
+        </div>
+      </div>
+      <div class="card stack">
+        <h2>방 지우기</h2>
+        <p class="muted small" style="margin-top:-6px">명단, 열쇠 코드, 쪽지가 모두 지워지고 되돌릴 수 없어요. 졸업식이 끝나고 인쇄까지 마친 뒤에 지워 주세요.</p>
+        <div><button id="del-go" class="btn danger">방 지우기</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+// =====================================================================
+// 선생님 화면
+// =====================================================================
+const KEY = 'bg-teacher';     // 이 브라우저에 방 번호와 선생님 코드를 기억(브라우저를 닫아도 남음)
+let T = null;                 // { code, tcode }
+let room = null;              // { id, title, open_at }
+let overview = [];            // 진행판 자료
+let notes = [];               // 모든 쪽지
+let currentTab = 'progress';
+let teacherColor = 5;
+
+const warn = configWarning();
+if (warn) $('#warn').append(warn);
+const args = () => ({ p_code: T.code, p_tcode: T.tcode });
+
+// ---------------------------------------------------------------------
+// ① 시작 화면
+// ---------------------------------------------------------------------
+$$('[data-start]').forEach((t) => t.addEventListener('click', () => {
+  $$('[data-start]').forEach((x) => x.classList.toggle('on', x === t));
+  $('#start-new').classList.toggle('hidden', t.dataset.start !== 'new');
+  $('#start-open').classList.toggle('hidden', t.dataset.start !== 'open');
+}));
+
+const namesBox = $('#n-names');
+const countNames = () => namesBox.value.split('\n').filter((l) => l.trim()).length;
+namesBox.addEventListener('input', () => { $('#n-count').textContent = `${countNames()}명`; });
+
+$('#n-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+  if (!$('#n-open').value) return toast('열리는 날짜와 시각을 넣어 주세요.', 'bad');
+  if (countNames() < 2) return toast('학생 명단을 2명 이상 넣어 주세요.', 'bad');
+  const r = await call('rp_create_room', {
+    p_title: $('#n-title').value.trim() || '우리들의 아름다운 졸업식',
+    p_open_at: localInputToIso($('#n-open').value),
+    p_names: namesBox.value,
+  });
+  T = { code: r.code, tcode: r.teacher_code };
+  localStorage.setItem(KEY, JSON.stringify(T));
+  showCodes(r);
+}));
+
+// 방 번호와 선생님 코드를 크게 보여 주기 (꼭 적어 두도록)
+function showCodes(r) {
+  const back = h('div', { class: 'modal-back' },
+    h('div', { class: 'modal stack center', role: 'dialog' },
+      h('h2', { text: '방이 만들어졌어요 🎉' }),
+      h('p', { class: 'muted', style: { margin: 0 }, text: `학생 ${r.students}명이 등록됐어요.` }),
+      h('div', { class: 'card', style: { marginBottom: 0 } },
+        h('div', { class: 'muted small', text: '방 번호 (학생에게 알려 줘요)' }),
+        h('div', { class: 'big-code', text: r.code }),
+        h('div', { class: 'muted small', style: { marginTop: '8px' }, text: '선생님 코드 (선생님만 알아야 해요)' }),
+        h('div', { class: 'big-code', style: { color: 'var(--accent)' }, text: r.teacher_code })),
+      h('p', { class: 'banner warn', style: { margin: 0 }, text: '두 코드를 꼭 적어 두세요. 다른 컴퓨터에서 이 방을 열 때 필요해요.' }),
+      h('button', { class: 'btn primary big', onclick: () => { back.remove(); enter(); } }, '적어 뒀어요, 계속')));
+  document.body.append(back);
+}
+
+$('#o-code').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('#o-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+  const code = $('#o-code').value.trim(), tcode = $('#o-tcode').value.trim().toUpperCase();
+  await call('rp_teacher_overview', { p_code: code, p_tcode: tcode }); // 코드 확인
+  T = { code, tcode };
+  localStorage.setItem(KEY, JSON.stringify(T));
+  await enter();
+}));
+
+$('#d-out').addEventListener('click', () => {
+  if (!confirm('이 브라우저에서 나갈까요? 다시 들어오려면 방 번호와 선생님 코드가 필요해요.')) return;
+  localStorage.removeItem(KEY);
+  location.reload();
+});
+
+// ---------------------------------------------------------------------
+// ② 대시보드
+// ---------------------------------------------------------------------
+async function enter() {
+  room = await findRoom(T.code);
+  if (!room) throw new Error('방을 찾을 수 없어요. 지워진 방일 수 있어요.');
+  $('#view-start').classList.add('hidden');
+  $('#view-dash').classList.remove('hidden');
+  await syncClock();
+  drawHeader();
+  setInterval(drawHeader, 1000);
+  await refreshAll();
+  setInterval(() => { if (currentTab === 'progress' && !document.hidden) refreshAll(); }, 20000);
+}
+
+function drawHeader() {
+  $('#d-title').textContent = room.title;
+  const r = remaining(room.open_at);
+  $('#d-sub').textContent = `방 번호 ${T.code} · ${fmtDateTime(room.open_at)}에 열림 · ${r.done ? '열렸어요' : `남은 시간 ${r.text}`}`;
+  $('#d-dday').textContent = dday(room.open_at);
+}
+
+async function refreshAll() {
+  try {
+    [overview, notes] = await Promise.all([call('rp_teacher_overview', args()), call('rp_teacher_notes', args())]);
+    drawProgress();
+    drawTab(currentTab);
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+// 탭 바꾸기
+$$('[data-tab]').forEach((t) => t.addEventListener('click', () => {
+  currentTab = t.dataset.tab;
+  $$('[data-tab]').forEach((x) => x.classList.toggle('on', x === t));
+  $$('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `p-${currentTab}`));
+  drawTab(currentTab);
+}));
+
+function drawTab(tab) {
+  if (tab === 'progress') drawProgress();
+  if (tab === 'qr') drawQr();
+  if (tab === 'keys') drawKeys();
+  if (tab === 'review') drawReview();
+  if (tab === 'mynote') drawMyNote();
+  if (tab === 'print') drawPrint();
+  if (tab === 'settings') drawSettings();
+}
+
+// ---------- 진행판 ----------
+$('#pg-refresh').addEventListener('click', (e) => busy(e.currentTarget, refreshAll));
+
+function drawProgress() {
+  const n = overview.length;
+  const total = overview.reduce((a, s) => a + s.written, 0);
+  const notStarted = overview.filter((s) => s.written === 0).length;
+  const avg = n ? overview.reduce((a, s) => a + s.received, 0) / n : 0;
+  const lowLine = Math.max(1, Math.round(avg * 0.5));
+  $('#pg-summary').replaceChildren(
+    h('span', { class: 'pill gray', text: `학생 ${n}명` }),
+    h('span', { class: 'pill', text: `쪽지 ${total}장` }),
+    h('span', { class: notStarted ? 'pill' : 'pill good', text: `아직 한 장도 안 쓴 학생 ${notStarted}명` }),
+    h('span', { class: 'pill gray', text: `선생님 쪽지 ${overview.filter((s) => s.has_teacher_note).length}/${n}` }));
+  const grid = $('#pg-grid');
+  grid.replaceChildren(...overview.map((s) => h('button', {
+    class: `person ${s.received < lowLine ? 'low' : ''}`,
+    onclick: () => { $('#rv-filter').value = String(s.student_id); $('[data-tab="review"]').click(); },
+  },
+    h('span', { class: 'no', text: `${s.no}번 ${s.has_teacher_note ? '· 선생님 쪽지 ✓' : ''}` }),
+    h('span', { class: 'nm', text: s.name }),
+    h('span', { class: 'small', text: `쓴 쪽지 ${s.written} · 받은 쪽지 ${s.received}` }))));
+}
+
+// ---------- 입장 QR ----------
+function drawQr() {
+  const url = studentUrl(T.code);
+  $('#qr-box').replaceChildren(qrSvg(url, 8));
+  $('#qr-code').textContent = T.code;
+  $('#qr-url').textContent = url;
+  $('#qr-url').href = url;
+}
+
+// ---------- 열쇠 쪽지 ----------
+async function drawKeys() {
+  try {
+    const keys = await call('rp_teacher_keys', args());
+    const url = studentUrl(T.code).replace(/^https?:\/\//, '');
+    $('#slips').replaceChildren(...keys.map((k) => h('div', { class: 'slip' },
+      h('div', { class: 'muted small', text: room.title }),
+      h('div', {}, h('b', { text: `${k.no}번 ${k.name}` })),
+      h('div', { class: 'small', text: `방 번호 ${T.code}` }),
+      h('div', { class: 'small' }, '열쇠 코드 ', h('span', { class: 'key', text: k.key_code })),
+      h('div', { class: 'muted', style: { fontSize: '11px', wordBreak: 'break-all' }, text: url }))));
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+// ---------- 쪽지 검토 ----------
+$('#rv-filter').addEventListener('change', drawReview);
+function drawReview() {
+  const sel = $('#rv-filter');
+  const keep = sel.value;
+  sel.replaceChildren(h('option', { value: '', text: '모든 쪽지' }),
+    ...overview.map((s) => h('option', { value: String(s.student_id), text: `${s.no}번 ${s.name}에게 온 쪽지` })));
+  sel.value = keep;
+  const list = notes.filter((n) => !sel.value || String(n.to_student) === sel.value);
+  const table = $('#rv-table');
+  table.replaceChildren(h('tr', {}, h('th', { text: '받는 사람' }), h('th', { text: '쓴 사람' }), h('th', { text: '내용' }), h('th', { text: '' })));
+  if (!list.length) table.append(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: '아직 쪽지가 없어요.' })));
+  list.forEach((n) => {
+    const btn = h('button', { class: `btn small ${n.hidden ? '' : 'danger'}` }, n.hidden ? '다시 보이기' : '숨기기');
+    btn.addEventListener('click', () => busy(btn, async () => {
+      await call('rp_hide_note', { ...args(), p_note: n.note_id, p_hidden: !n.hidden });
+      n.hidden = !n.hidden;
+      overview = await call('rp_teacher_overview', args());
+      drawReview();
+      toast(n.hidden ? '숨겼어요.' : '다시 보이게 했어요.');
+    }));
+    table.append(h('tr', { class: n.hidden ? 'is-hidden' : '' },
+      h('td', { text: `${n.to_no}번 ${n.to_name}` }),
+      h('td', { text: n.from_no ? `${n.from_no}번 ${n.from_name}` : '선생님' }),
+      h('td', { class: 'body', text: n.body }),
+      h('td', {}, btn)));
+  });
+}
+
+// ---------- 선생님 쪽지 ----------
+const tBody = $('#t-body');
+tBody.addEventListener('input', () => { $('#t-count').textContent = `${tBody.value.length} / 200자`; });
+$('#t-to').addEventListener('change', fillMyNote);
+function drawMyNote() {
+  const sel = $('#t-to');
+  const keep = sel.value;
+  sel.replaceChildren(...overview.map((s) => h('option', { value: String(s.student_id), text: `${s.no}번 ${s.name} ${s.has_teacher_note ? '✓' : ''}` })));
+  if (keep) sel.value = keep;
+  $('#t-swatches').replaceChildren(...NOTE_COLORS.map((c) => h('button', {
+    class: `swatch ${c.id === teacherColor ? 'on' : ''}`, title: c.name, 'aria-label': `${c.name}색`, style: { background: c.bg },
+    onclick: (e) => { teacherColor = c.id; $$('#t-swatches .swatch').forEach((s) => s.classList.remove('on')); e.currentTarget.classList.add('on'); },
+  })));
+  fillMyNote();
+}
+function fillMyNote() {
+  const mine = notes.find((n) => !n.from_no && String(n.to_student) === $('#t-to').value);
+  tBody.value = mine ? mine.body : '';
+  if (mine) teacherColor = mine.color;
+  $$('#t-swatches .swatch').forEach((s, i) => s.classList.toggle('on', i + 1 === teacherColor));
+  $('#t-count').textContent = `${tBody.value.length} / 200자`;
+}
+$('#t-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+  if (!tBody.value.trim()) return toast('내용을 써 주세요.', 'bad');
+  await call('rp_teacher_write', { ...args(), p_to: Number($('#t-to').value), p_body: tBody.value.trim(), p_color: teacherColor });
+  [overview, notes] = await Promise.all([call('rp_teacher_overview', args()), call('rp_teacher_notes', args())]);
+  drawMyNote();
+  toast('선생님 쪽지를 저장했어요.');
+}));
+$('#t-next').addEventListener('click', () => {
+  const sel = $('#t-to');
+  sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+  fillMyNote();
+});
+
+// ---------- 롤링페이퍼 인쇄 ----------
+function drawPrint() {
+  $('#pr-pages').replaceChildren(...overview.map((s) => {
+    const mine = notes.filter((n) => String(n.to_student) === String(s.student_id) && !n.hidden)
+      .sort((a, b) => (a.from_no ? 1 : 0) - (b.from_no ? 1 : 0));
+    return h('div', { class: 'page', style: { marginBottom: '28px' } },
+      h('h2', { style: { fontFamily: "'Gowun Batang', serif", fontSize: '26px' }, text: `To. ${s.name}` }),
+      h('p', { class: 'muted small', style: { marginTop: '-8px' }, text: `${room.title} · ${s.no}번 · 쪽지 ${mine.length}장` }),
+      h('div', { class: 'board' }, mine.length ? mine.map((n) => h('div', {
+        class: `note ${n.from_no ? '' : 'teacher'}`, style: { background: colorOf(n.color) },
+      }, n.body, h('span', { class: 'from', text: `From. ${n.from_name}` }))) : h('p', { class: 'muted', text: '아직 쪽지가 없어요.' })));
+  }));
+}
+
+// ---------- 설정 ----------
+function drawSettings() {
+  $('#s-open').value = isoToLocalInput(room.open_at);
+  $('#s-now').textContent = `지금은 ${fmtDateTime(room.open_at)}에 열리도록 되어 있어요.`;
+}
+async function setOpen(iso, msg) {
+  await call('rp_set_open_at', { ...args(), p_open_at: iso });
+  room = await findRoom(T.code);
+  drawSettings(); drawHeader();
+  toast(msg);
+}
+$('#s-save').addEventListener('click', (e) => busy(e.currentTarget, () => setOpen(localInputToIso($('#s-open').value), '열리는 시각을 바꿨어요.')));
+$('#s-demo').addEventListener('click', (e) => busy(e.currentTarget, () =>
+  setOpen(new Date(serverNow() + 120000).toISOString(), '2분 뒤에 열려요. 학생 화면에서 기다려 보세요.')));
+$('#s-grad').addEventListener('click', (e) => busy(e.currentTarget, () =>
+  setOpen(localInputToIso('2027-02-05T09:00'), '졸업식 시각(2027. 2. 5. 오전 9시)으로 되돌렸어요.')));
+
+$('#a-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+  const no = Number($('#a-no').value), name = $('#a-name').value.trim();
+  if (!no || !name) return toast('번호와 이름을 넣어 주세요.', 'bad');
+  const key = await call('rp_add_student', { ...args(), p_no: no, p_name: name });
+  $('#a-no').value = ''; $('#a-name').value = '';
+  await refreshAll();
+  toast(`${no}번 ${name} 추가! 열쇠 코드는 ${key}이에요.`);
+}));
+
+$('#del-go').addEventListener('click', (e) => {
+  const typed = prompt(`정말 지우려면 방 번호 ${T.code}를 그대로 입력하세요.`);
+  if (typed !== T.code) { if (typed !== null) toast('방 번호가 달라서 지우지 않았어요.', 'bad'); return; }
+  busy(e.currentTarget, async () => {
+    await call('rp_delete_room', args());
+    localStorage.removeItem(KEY);
+    alert('방을 지웠어요.');
+    location.reload();
+  });
+});
+
+// ---------------------------------------------------------------------
+// 시작: 이 브라우저에 기억된 방이 있으면 바로 열기
+// ---------------------------------------------------------------------
+(async () => {
+  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (saved) {
+    T = saved;
+    try { await enter(); } catch (e) { localStorage.removeItem(KEY); toast(e.message, 'bad'); }
+  }
+})();
+</script>
+</body>
+</html>

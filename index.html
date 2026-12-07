@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리들의 아름다운 졸업식</title>
+<meta name="description" content="졸업식 날 한꺼번에 열리는 우리 반 롤링페이퍼">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <div id="warn"></div>
+  <header class="hero">
+    <div class="cap" aria-hidden="true">🎓</div>
+    <h1>우리들의 아름다운 졸업식</h1>
+    <p>친구에게 쓴 쪽지는 졸업식 날 한꺼번에 열려요</p>
+  </header>
+
+  <section class="card stack">
+    <h2>학생으로 들어가기</h2>
+    <div>
+      <label class="field" for="code">방 번호 <span class="hint">(선생님이 알려 준 6자리)</span></label>
+      <input id="code" class="code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
+    </div>
+    <button id="go-student" class="btn primary big">들어가기</button>
+  </section>
+
+  <section class="card stack center">
+    <p class="muted small" style="margin:0">담임 선생님이신가요?</p>
+    <a class="btn navy" href="teacher.html">선생님 화면 열기</a>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+  const warn = configWarning();
+  if (warn) $('#warn').append(warn);
+
+  const codeInput = $('#code');
+  codeInput.addEventListener('input', () => { codeInput.value = codeInput.value.replace(/\D/g, ''); });
+  codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#go-student').click(); });
+
+  $('#go-student').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const code = codeInput.value.trim();
+    if (code.length !== 6) { toast('방 번호 6자리를 넣어 주세요.', 'bad'); return; }
+    const room = await findRoom(code);
+    if (!room) { toast('그런 방이 없어요. 번호를 다시 확인해 주세요.', 'bad'); return; }
+    location.href = `student.html?code=${code}`;
+  }));
+</script>
+</body>
+</html>

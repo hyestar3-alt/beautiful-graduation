@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리들의 아름다운 졸업식 · 학생</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <div id="warn"></div>
+
+  <!-- ① 입장 화면 -->
+  <section id="view-join" class="narrow" style="margin:0 auto">
+    <header class="hero">
+      <div class="cap" aria-hidden="true">🎓</div>
+      <h1>우리들의 아름다운 졸업식</h1>
+      <p id="join-title">방 번호와 내 번호, 열쇠 코드를 넣어요</p>
+    </header>
+    <div class="card stack">
+      <div>
+        <label class="field" for="j-code">방 번호</label>
+        <input id="j-code" class="code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
+      </div>
+      <div>
+        <label class="field" for="j-no">내 번호와 이름</label>
+        <select id="j-no" disabled><option value="">방 번호를 먼저 넣어 주세요</option></select>
+      </div>
+      <div>
+        <label class="field" for="j-key">열쇠 코드 <span class="hint">(선생님이 준 쪽지의 4자리)</span></label>
+        <input id="j-key" class="code-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+      </div>
+      <button id="j-go" class="btn primary big">들어가기</button>
+    </div>
+  </section>
+
+  <!-- ② 들어온 뒤 화면 -->
+  <section id="view-main" class="hidden">
+    <div class="topbar">
+      <h1 id="m-title">우리들의 아름다운 졸업식<small id="m-me"></small></h1>
+      <button id="m-out" class="btn small">나가기</button>
+    </div>
+
+    <div class="card countdown no-print">
+      <div class="dday" id="c-dday">D-</div>
+      <div class="left" id="c-left"></div>
+      <div class="muted small" id="c-when"></div>
+      <div style="margin-top:8px"><span class="pill" id="c-received">도착한 쪽지 0장</span></div>
+    </div>
+
+    <div id="before-open">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="write">친구에게 쓰기</button>
+        <button class="tab" data-tab="mine">내 롤링페이퍼</button>
+      </div>
+
+      <div id="tab-write" class="card">
+        <div class="row" style="margin-bottom:10px">
+          <h2 class="grow" style="margin:0">누구에게 쓸까요?</h2>
+          <span class="pill gray" id="w-count">0명에게 썼어요</span>
+        </div>
+        <div class="progress" style="margin-bottom:14px"><i id="w-bar" style="width:0%"></i></div>
+        <p class="muted small" style="margin-top:0">아직 안 쓴 친구가 앞에 있어요. 쓴 쪽지는 졸업식 전까지 고치거나 지울 수 있어요.</p>
+        <div class="grid" id="friends"></div>
+      </div>
+
+      <div id="tab-mine" class="card center hidden">
+        <div class="envelope" aria-hidden="true"></div>
+        <h2 style="margin-top:12px">졸업식 날 열려요</h2>
+        <p class="muted" id="mine-text" style="margin:0"></p>
+      </div>
+    </div>
+
+    <div id="after-open" class="hidden">
+      <div class="card">
+        <div class="row no-print" style="margin-bottom:6px">
+          <div class="grow">
+            <div class="envelope open pop" aria-hidden="true" style="margin:0 0 6px;width:120px;height:80px"></div>
+          </div>
+          <button class="btn navy" onclick="window.print()">인쇄 · PDF로 저장</button>
+        </div>
+        <h2 style="font-family:'Gowun Batang',serif;font-size:26px" id="b-title">To.</h2>
+        <p class="muted" id="b-sub" style="margin-top:-6px"></p>
+        <div class="board" id="board"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+// =====================================================================
+// 학생 화면
+// =====================================================================
+const KEY = 'bg-student';           // 이 탭에만 저장(공용 크롬북 대비 sessionStorage)
+let me = null;                      // { code, student_id, no, name, key, room_id, title, open_at }
+let friends = [];                   // 같은 반 친구 목록(나 제외)
+let written = new Map();            // 내가 쓴 쪽지: 친구 id → { body, color }
+let opened = false;                 // 롤링페이퍼를 이미 열었는지
+
+const warn = configWarning();
+if (warn) $('#warn').append(warn);
+
+// ---------------------------------------------------------------------
+// ① 입장
+// ---------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const jCode = $('#j-code'), jNo = $('#j-no'), jKey = $('#j-key');
+let joinRoom = null;
+
+jCode.addEventListener('input', () => {
+  jCode.value = jCode.value.replace(/\D/g, '');
+  if (jCode.value.length === 6) loadRoster(); else resetRoster();
+});
+jKey.addEventListener('input', () => { jKey.value = jKey.value.replace(/\D/g, ''); });
+jKey.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#j-go').click(); });
+
+function resetRoster() {
+  joinRoom = null;
+  jNo.innerHTML = '';
+  jNo.append(h('option', { value: '', text: '방 번호를 먼저 넣어 주세요' }));
+  jNo.disabled = true;
+  $('#join-title').textContent = '방 번호와 내 번호, 열쇠 코드를 넣어요';
+}
+
+async function loadRoster() {
+  try {
+    joinRoom = await findRoom(jCode.value);
+    if (!joinRoom) { resetRoster(); toast('그런 방이 없어요. 번호를 다시 확인해 주세요.', 'bad'); return; }
+    $('#join-title').textContent = joinRoom.title;
+    const list = await loadStudents(joinRoom.id);
+    jNo.innerHTML = '';
+    jNo.append(h('option', { value: '', text: '내 번호를 골라 주세요' }));
+    list.forEach((s) => jNo.append(h('option', { value: s.no, text: `${s.no}번 ${s.name}` })));
+    jNo.disabled = false;
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+$('#j-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+  if (jCode.value.length !== 6) return toast('방 번호 6자리를 넣어 주세요.', 'bad');
+  if (!jNo.value) return toast('내 번호를 골라 주세요.', 'bad');
+  if (jKey.value.length !== 4) return toast('열쇠 코드 4자리를 넣어 주세요.', 'bad');
+  const r = await call('rp_join', { p_code: jCode.value, p_no: Number(jNo.value), p_key: jKey.value });
+  me = { ...r, code: jCode.value, key: jKey.value };
+  sessionStorage.setItem(KEY, JSON.stringify(me));
+  history.replaceState(null, '', `student.html?code=${me.code}`);
+  await enter();
+}));
+
+$('#m-out').addEventListener('click', () => {
+  sessionStorage.removeItem(KEY);
+  location.href = `student.html?code=${me ? me.code : ''}`;
+});
+
+// ---------------------------------------------------------------------
+// ② 들어온 뒤
+// ---------------------------------------------------------------------
+async function enter() {
+  $('#view-join').classList.add('hidden');
+  $('#view-main').classList.remove('hidden');
+  $('#m-title').firstChild.textContent = me.title;
+  $('#m-me').textContent = `${me.no}번 ${me.name}`;
+  await syncClock();
+  await refreshStatus();
+  if (!opened) {
+    friends = (await loadStudents(me.room_id)).filter((s) => s.id !== me.student_id);
+    await loadWritten();
+  }
+  tick();
+  setInterval(tick, 1000);
+  setInterval(refreshStatus, 20000);   // 20초마다: 선생님이 시각을 바꾸면 곧 반영
+  setInterval(syncClock, 300000);
+}
+
+// 1초마다: 남은 시간 표시, 시간이 되면 열기
+function tick() {
+  const r = remaining(me.open_at);
+  $('#c-dday').textContent = dday(me.open_at);
+  $('#c-left').textContent = r.done ? '롤링페이퍼가 열렸어요!' : `열리기까지 ${r.text}`;
+  $('#c-when').textContent = `${fmtDateTime(me.open_at)}에 열려요`;
+  if (r.done && !opened) openPaper();
+}
+
+// 도착한 쪽지 수와 열리는 시각을 서버에서 다시 받기
+async function refreshStatus() {
+  try {
+    const s = await call('rp_my_status', { p_student: me.student_id, p_key: me.key });
+    me.open_at = s.open_at;                       // 선생님이 시각을 바꿨을 수도 있어요
+    $('#c-received').textContent = `도착한 쪽지 ${s.received}장`;
+    $('#mine-text').textContent = `지금까지 ${s.received}장이 도착했어요. ${fmtDateTime(s.open_at)}에 함께 열어 봐요!`;
+    if (s.is_open && !opened) openPaper();
+  } catch (e) {
+    if (/다시 입장/.test(e.message)) { sessionStorage.removeItem(KEY); location.reload(); }
+    else toast(e.message, 'bad');
+  }
+}
+
+// 탭 바꾸기
+$$('.tab').forEach((t) => t.addEventListener('click', () => {
+  $$('.tab').forEach((x) => x.classList.toggle('on', x === t));
+  $('#tab-write').classList.toggle('hidden', t.dataset.tab !== 'write');
+  $('#tab-mine').classList.toggle('hidden', t.dataset.tab !== 'mine');
+}));
+
+// 내가 쓴 쪽지 불러와서 친구 목록 그리기
+async function loadWritten() {
+  const rows = await call('rp_my_written', { p_student: me.student_id, p_key: me.key });
+  written = new Map(rows.map((r) => [Number(r.to_student), { body: r.body, color: r.color }]));
+  drawFriends();
+}
+
+function drawFriends() {
+  const box = $('#friends');
+  box.innerHTML = '';
+  const sorted = [...friends].sort((a, b) => (written.has(a.id) - written.has(b.id)) || (a.no - b.no));
+  sorted.forEach((f) => {
+    const done = written.has(f.id);
+    box.append(h('button', { class: `person ${done ? 'done' : ''}`, onclick: () => openEditor(f) },
+      h('span', { class: 'no', text: `${f.no}번` }),
+      h('span', { class: 'nm', text: f.name }),
+      h('span', { class: done ? 'pill good' : 'pill gray', text: done ? '썼어요 ✓' : '아직이에요' })));
+  });
+  const n = written.size, total = friends.length;
+  $('#w-count').textContent = `${n} / ${total}명에게 썼어요`;
+  $('#w-bar').style.width = total ? `${Math.round((n / total) * 100)}%` : '0%';
+}
+
+// 쪽지 쓰기 창
+function openEditor(friend) {
+  const prev = written.get(friend.id);
+  let color = prev ? prev.color : 1 + (friend.no % 6);
+  const ta = h('textarea', { maxlength: 200, placeholder: `${friend.name}에게 하고 싶은 말을 써요 (200자까지)` });
+  ta.value = prev ? prev.body : '';
+  const counter = h('div', { class: 'counter' });
+  const preview = h('div', { class: 'note', style: { minHeight: '80px' } });
+  const fromLine = h('span', { class: 'from', text: `From. ${me.name}` });
+
+  const update = () => {
+    const len = ta.value.trim().length;
+    counter.textContent = `${ta.value.length} / 200자`;
+    counter.classList.toggle('over', ta.value.length > 200);
+    preview.style.background = colorOf(color);
+    preview.textContent = ta.value || '미리 보기';
+    preview.append(fromLine);
+    save.disabled = len === 0;
+  };
+
+  const swatches = h('div', { class: 'swatches' }, NOTE_COLORS.map((c) =>
+    h('button', {
+      class: `swatch ${c.id === color ? 'on' : ''}`, title: c.name, 'aria-label': `${c.name}색`,
+      style: { background: c.bg },
+      onclick: (e) => { color = c.id; $$('.swatch', back).forEach((s) => s.classList.remove('on')); e.currentTarget.classList.add('on'); update(); },
+    })));
+
+  const save = h('button', { class: 'btn primary grow' }, prev ? '고쳐서 저장' : '저장하기');
+  const del = prev ? h('button', { class: 'btn danger' }, '지우기') : null;
+  const close = h('button', { class: 'btn' }, '닫기');
+
+  const back = h('div', { class: 'modal-back', onclick: (e) => { if (e.target === back) back.remove(); } },
+    h('div', { class: 'modal stack', role: 'dialog', 'aria-label': `${friend.name}에게 쪽지 쓰기` },
+      h('h2', { style: { fontFamily: "'Gowun Batang', serif", fontSize: '24px', margin: 0 }, text: `To. ${friend.name}` }),
+      ta, counter,
+      h('div', {}, h('div', { class: 'field', style: { fontWeight: 600, fontSize: '14px', marginBottom: '6px' }, text: '쪽지 색' }), swatches),
+      h('div', {}, h('div', { class: 'muted small', style: { marginBottom: '6px' }, text: '미리 보기' }), preview),
+      h('div', { class: 'row' }, del, close, save)));
+
+  ta.addEventListener('input', update);
+  close.addEventListener('click', () => back.remove());
+  save.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const body = ta.value.trim();
+    await call('rp_write_note', { p_student: me.student_id, p_key: me.key, p_to: friend.id, p_body: body, p_color: color });
+    written.set(friend.id, { body, color });
+    drawFriends();
+    back.remove();
+    toast(`${friend.name}에게 쪽지를 저장했어요.`);
+  }));
+  if (del) del.addEventListener('click', (e) => {
+    if (!confirm(`${friend.name}에게 쓴 쪽지를 지울까요?`)) return;
+    busy(e.currentTarget, async () => {
+      await call('rp_delete_my_note', { p_student: me.student_id, p_key: me.key, p_to: friend.id });
+      written.delete(friend.id);
+      drawFriends();
+      back.remove();
+      toast('쪽지를 지웠어요.');
+    });
+  });
+
+  document.body.append(back);
+  update();
+  ta.focus();
+}
+
+// ---------------------------------------------------------------------
+// ③ 롤링페이퍼 열기 (서버가 허락할 때만 내용이 와요)
+// ---------------------------------------------------------------------
+let opening = false;
+async function openPaper() {
+  if (opened || opening) return;
+  opening = true;
+  try {
+    const notes = await call('rp_open_my_paper', { p_student: me.student_id, p_key: me.key });
+    opened = true;
+    $('#before-open').classList.add('hidden');
+    $('#after-open').classList.remove('hidden');
+    $('#b-title').textContent = `To. ${me.name}`;
+    const friendsCount = notes.filter((n) => !n.is_teacher).length;
+    $('#b-sub').textContent = `${me.title} · 친구 ${friendsCount}명의 마음이 도착했어요`;
+    const board = $('#board');
+    board.innerHTML = '';
+    if (!notes.length) board.append(h('p', { class: 'muted', text: '도착한 쪽지가 없어요.' }));
+    notes.forEach((n, i) => {
+      const card = h('div', { class: `note pop ${n.is_teacher ? 'teacher' : ''}`, style: { background: colorOf(n.color), animationDelay: `${Math.min(i, 20) * 0.08}s` } },
+        n.body, h('span', { class: 'from', text: `From. ${n.from_name}` }));
+      board.append(card);
+    });
+  } catch (e) {
+    // 아직 안 열렸으면(내 시계가 빨랐던 경우) 조용히 다시 기다려요
+    if (!/아직 열리지/.test(e.message)) toast(e.message, 'bad');
+    await syncClock();
+  } finally { opening = false; }
+}
+
+// ---------------------------------------------------------------------
+// 시작: 저장된 입장 정보가 있으면 바로 들어가기
+// ---------------------------------------------------------------------
+(async () => {
+  const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+  const code = params.get('code') || (saved && saved.code) || '';
+  if (saved && (!params.get('code') || saved.code === params.get('code'))) {
+    me = saved;
+    try { await enter(); return; } catch (e) { sessionStorage.removeItem(KEY); toast(e.message, 'bad'); }
+  }
+  if (code) { jCode.value = code; loadRoster(); }
+})();
+</script>
+</body>
+</html>
